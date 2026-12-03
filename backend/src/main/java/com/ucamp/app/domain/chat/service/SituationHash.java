@@ -29,6 +29,7 @@ public final class SituationHash {
         map.put("parseMedications", sorted(parse.medications().stream()
                 .map(m -> m.name() + ":" + m.drugClass()).toList()));
         map.put("parseConditions", sorted(parse.conditions()));
+        map.put("purposeTag", safe(parse.purposeTag()));
         map.put("inputMedications", sorted(input.medicationsOrEmpty().stream()
                 .map(m -> m.drugId() + ":" + m.drugClass() + ":" + m.name()).toList()));
         map.put("inputConditions", sorted(input.conditionsOrEmpty()));

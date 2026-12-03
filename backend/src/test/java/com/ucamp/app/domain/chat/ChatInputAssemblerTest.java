@@ -23,7 +23,7 @@ class ChatInputAssemblerTest {
     final ChatInputAssembler assembler = new ChatInputAssembler(null, new DrugCatalog(null), new ObjectMapper());
 
     static ChatParse parse(ChatParse.Medication... meds) {
-        return new ChatParse("NONE", false, false, null, "q", List.of(meds), List.of("HYPERTENSION"));
+        return new ChatParse("NONE", false, false, null, "q", List.of(meds), List.of("HYPERTENSION"), "OTHER");
     }
 
     @Test

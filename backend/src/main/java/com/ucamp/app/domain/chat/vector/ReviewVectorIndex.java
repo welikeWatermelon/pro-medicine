@@ -3,6 +3,7 @@ package com.ucamp.app.domain.chat.vector;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 약사 리뷰 언급 벡터 검색. 지금은 서버 메모리 구현(InMemoryReviewVectorIndex)이고,
@@ -20,6 +21,9 @@ public interface ReviewVectorIndex {
 
     /** 인덱스를 만든 시점의 MAX(review_product_scores.computed_at). 데이터가 없으면 null */
     LocalDateTime dataVersion();
+
+    /** 인덱스에 등록된 mention들의 purpose_tags 합집합. purpose_tags 미채움 시 빈 Set */
+    Set<String> coveredTags();
 
     /** 트랙 1 점수에 쓰는 언급 정보 (context·인용은 들고 있지 않음) */
     record Mention(long mentionId, String channelId, String videoId, Long catalogProductId, List<String> ingredients,
