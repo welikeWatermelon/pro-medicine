@@ -73,7 +73,7 @@ class ChatParseWiringTest {
                 "red_flag", "NONE", "off_topic", false, "needs_clarification", false,
                 "clarification", Map.of(), "search_query", "야근으로 피로가 쌓이고 잠들기 어려운 사람에게 추천",
                 "medications", List.of(Map.of("name", "와파린", "drug_class", "WARFARIN")),
-                "conditions", List.of()))
+                "conditions", List.of(), "purpose_tag", "FATIGUE"))
                 .replace("\"clarification\":{}", "\"clarification\":null")));
 
         ChatParser.Parsed parsed = parser.parse("요즘 야근이 많아서 피곤하고 잠을 못 자요. 와파린 먹어요", null, null, 1L);

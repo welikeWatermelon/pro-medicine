@@ -36,15 +36,16 @@ public final class ChatParseValidator {
         }
     }
 
-    public static Result validate(JsonNode out, Collection<String> drugClasses, Collection<String> conditionCodes) {
-        return validate(out, drugClasses, conditionCodes, List.of());
+    public static Result validate(JsonNode out, Collection<String> drugClasses, Collection<String> conditionCodes,
+                                  Collection<String> purposeTags) {
+        return validate(out, drugClasses, conditionCodes, purposeTags, List.of());
     }
 
     /**
      * @param bannedTerms search_query에 넣으면 안 되는 말 (약 이름·약 계열 한글 이름, DrugCatalog.searchQueryBannedTerms)
      */
     public static Result validate(JsonNode out, Collection<String> drugClasses, Collection<String> conditionCodes,
-                                  Collection<String> bannedTerms) {
+                                  Collection<String> purposeTags, Collection<String> bannedTerms) {
         List<String> errors = new ArrayList<>();
         if (out == null || !out.isObject()) {
             return new Result(null, List.of("응답이 JSON 객체가 아니다"), List.of());
@@ -109,11 +110,18 @@ public final class ChatParseValidator {
                 }
             }
         }
+        // purpose_tag 검증
+        String purposeTag = out.path("purpose_tag").isString() ? out.path("purpose_tag").asString() : null;
+        Set<String> allowedTags = new LinkedHashSet<>(purposeTags);
+        allowedTags.add("OTHER");
+        if (purposeTag == null || !allowedTags.contains(purposeTag)) {
+            errors.add("purpose_tag는 목적 태그 목록 중 하나여야 한다");
+        }
         if (!errors.isEmpty()) {
             return new Result(null, List.copyOf(errors), List.of());
         }
         ChatParse parse = new ChatParse(redFlag, offTopic, needs, clarification, query, List.copyOf(medications),
-                List.copyOf(conditions));
+                List.copyOf(conditions), purposeTag);
         List<String> found = bannedIn(query, bannedTerms);
         List<String> bannedErrors = found.stream()
                 .map(t -> "search_query에 약 이름 '" + t + "'를 넣지 않는다 (약은 medications에만, 증상·대상만 쓴다)").toList();

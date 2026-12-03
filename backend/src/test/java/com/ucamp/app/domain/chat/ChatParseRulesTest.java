@@ -17,6 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ChatParseRulesTest {
     static final Set<String> CLASSES = Set.of("WARFARIN", "ANTICOAGULANT_UNKNOWN");
     static final Set<String> CONDITIONS = Set.of("HYPERTENSION", "DIABETES", "KIDNEY", "THYROID");
+    static final Set<String> PURPOSE_TAGS = Set.of("FATIGUE", "BONE", "IMMUNITY", "STRESS", "GUT",
+            "HEART", "SLEEP", "SKIN_HAIR", "MEMORY_FOCUS", "CHOLESTEROL");
     final ObjectMapper om = new ObjectMapper();
 
     ObjectNode valid() {
@@ -28,12 +30,13 @@ class ChatParseRulesTest {
         n.put("search_query", "피로가 쌓이고 잠들기 어려운 사람에게 추천");
         n.putArray("medications").addObject().put("name", "와파린").put("drug_class", "WARFARIN");
         n.putArray("conditions").add("HYPERTENSION");
+        n.put("purpose_tag", "FATIGUE");
         return n;
     }
 
     @Test
     void 정상_출력은_통과() {
-        ChatParseValidator.Result r = ChatParseValidator.validate(valid(), CLASSES, CONDITIONS);
+        ChatParseValidator.Result r = ChatParseValidator.validate(valid(), CLASSES, CONDITIONS, PURPOSE_TAGS);
 
         assertThat(r.errors()).isEmpty();
         assertThat(r.parse().medications()).containsExactly(new ChatParse.Medication("와파린", "WARFARIN"));
@@ -48,7 +51,7 @@ class ChatParseRulesTest {
         n.putArray("medications").addObject().put("name", "쿠마딘").put("drug_class", "BLOOD_THINNER");
         n.putArray("conditions").add("CANCER");
 
-        ChatParseValidator.Result r = ChatParseValidator.validate(n, CLASSES, CONDITIONS);
+        ChatParseValidator.Result r = ChatParseValidator.validate(n, CLASSES, CONDITIONS, PURPOSE_TAGS);
 
         assertThat(r.ok()).isFalse();
         assertThat(r.errors()).hasSize(4);
@@ -59,12 +62,12 @@ class ChatParseRulesTest {
         ObjectNode n = valid();
         n.put("needs_clarification", true);
         n.put("search_query", "");
-        assertThat(ChatParseValidator.validate(n, CLASSES, CONDITIONS).ok()).isFalse();
+        assertThat(ChatParseValidator.validate(n, CLASSES, CONDITIONS, PURPOSE_TAGS).ok()).isFalse();
 
         ObjectNode c = n.putObject("clarification");
         c.put("question", "주로 언제 가장 힘드세요?");
         c.putArray("options").add("아침에 일어날 때").add("오후 업무 중");
-        ChatParseValidator.Result r = ChatParseValidator.validate(n, CLASSES, CONDITIONS);
+        ChatParseValidator.Result r = ChatParseValidator.validate(n, CLASSES, CONDITIONS, PURPOSE_TAGS);
         assertThat(r.errors()).isEmpty();
         assertThat(r.parse().clarification().options()).hasSize(2);
     }
@@ -74,7 +77,7 @@ class ChatParseRulesTest {
         ObjectNode n = valid();
         n.put("search_query", " ");
 
-        assertThat(ChatParseValidator.validate(n, CLASSES, CONDITIONS).ok()).isFalse();
+        assertThat(ChatParseValidator.validate(n, CLASSES, CONDITIONS, PURPOSE_TAGS).ok()).isFalse();
     }
 
     @Test
@@ -99,17 +102,17 @@ class ChatParseRulesTest {
         ObjectNode n = valid();
         n.put("search_query", "와파린을 복용 중이며 피로를 느끼는 사람에게 추천");
 
-        ChatParseValidator.Result r = ChatParseValidator.validate(n, CLASSES, CONDITIONS, banned);
+        ChatParseValidator.Result r = ChatParseValidator.validate(n, CLASSES, CONDITIONS, PURPOSE_TAGS, banned);
 
         assertThat(r.ok()).isFalse();
         assertThat(r.onlyBannedTerms()).isTrue(); // 다른 오류는 없음 → 재요청 뒤 단어만 지우고 진행 가능
         assertThat(r.bannedFound()).containsExactly("와파린");
 
         n.put("search_query", "항응고 제를 먹는 사람에게 추천"); // 공백이 끼어도 찾는다
-        assertThat(ChatParseValidator.validate(n, CLASSES, CONDITIONS, List.of("항응고제")).bannedFound())
+        assertThat(ChatParseValidator.validate(n, CLASSES, CONDITIONS, PURPOSE_TAGS, List.of("항응고제")).bannedFound())
                 .containsExactly("항응고제");
         n.put("search_query", "피로가 쌓여 기운이 없는 사람에게 추천");
-        assertThat(ChatParseValidator.validate(n, CLASSES, CONDITIONS, banned).ok()).isTrue();
+        assertThat(ChatParseValidator.validate(n, CLASSES, CONDITIONS, PURPOSE_TAGS, banned).ok()).isTrue();
     }
 
     @Test

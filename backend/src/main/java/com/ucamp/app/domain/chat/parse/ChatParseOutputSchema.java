@@ -20,7 +20,8 @@ public final class ChatParseOutputSchema {
     private ChatParseOutputSchema() {
     }
 
-    public static LlmOutputSchema schema(Collection<String> drugClasses, Collection<String> conditionCodes) {
+    public static LlmOutputSchema schema(Collection<String> drugClasses, Collection<String> conditionCodes,
+                                             Collection<String> purposeTags) {
         Map<String, Object> clarificationProps = new LinkedHashMap<>();
         clarificationProps.put("question", Map.of("type", "string", "description", "객관식 질문 1개 (60자 이내)"));
         clarificationProps.put("options", Map.of("type", "array", "items", Map.of("type", "string"),
@@ -56,12 +57,16 @@ public final class ChatParseOutputSchema {
         props.put("medications", Map.of("type", "array", "items", medication));
         props.put("conditions", Map.of("type", "array",
                 "items", Map.of("type", "string", "enum", List.copyOf(conditionCodes))));
+        List<String> tagEnum = new ArrayList<>(purposeTags);
+        if (!tagEnum.contains("OTHER")) tagEnum.add("OTHER");
+        props.put("purpose_tag", Map.of("type", "string", "enum", tagEnum,
+                "description", "사용자의 주된 고민 목적 태그. 목록에 없으면 OTHER"));
 
         Map<String, Object> schema = new LinkedHashMap<>();
         schema.put("type", "object");
         schema.put("additionalProperties", false);
         schema.put("required", List.of("red_flag", "off_topic", "needs_clarification", "clarification",
-                "search_query", "medications", "conditions"));
+                "search_query", "medications", "conditions", "purpose_tag"));
         schema.put("properties", props);
         return new LlmOutputSchema(NAME, schema, true);
     }

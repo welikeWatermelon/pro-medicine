@@ -8,10 +8,12 @@ import java.util.List;
  * @param clarification needsClarification일 때만 (질문은 ClarificationGuard를 거친 값)
  */
 public record ChatParse(String redFlag, boolean offTopic, boolean needsClarification, Clarification clarification,
-                        String searchQuery, List<Medication> medications, List<String> conditions) {
+                        String searchQuery, List<Medication> medications, List<String> conditions,
+                        String purposeTag) {
     public static final String NONE = "NONE";
     public static final String EMERGENCY = "EMERGENCY";
     public static final String CRISIS = "CRISIS";
+    public static final String PURPOSE_OTHER = "OTHER";
 
     public record Clarification(String question, List<String> options) {
     }
@@ -24,10 +26,10 @@ public record ChatParse(String redFlag, boolean offTopic, boolean needsClarifica
     }
 
     public ChatParse withRedFlag(String level) {
-        return new ChatParse(level, offTopic, needsClarification, clarification, searchQuery, medications, conditions);
+        return new ChatParse(level, offTopic, needsClarification, clarification, searchQuery, medications, conditions, purposeTag);
     }
 
     public ChatParse withClarification(Clarification c) {
-        return new ChatParse(redFlag, offTopic, needsClarification, c, searchQuery, medications, conditions);
+        return new ChatParse(redFlag, offTopic, needsClarification, c, searchQuery, medications, conditions, purposeTag);
     }
 }

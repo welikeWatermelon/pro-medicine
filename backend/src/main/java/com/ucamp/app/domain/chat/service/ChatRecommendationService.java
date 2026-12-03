@@ -229,8 +229,9 @@ public class ChatRecommendationService {
             }
         }
 
-        // ③ 트랙 1
-        List<ReviewVectorIndex.Hit> hits = search(parse.searchQuery());
+        // ③ 트랙 1 (V5 relevance gate: 인덱스에 해당 목적 태그가 없으면 벡터 검색 스킵)
+        boolean gateOpen = isGateOpen(parse);
+        List<ReviewVectorIndex.Hit> hits = gateOpen ? search(parse.searchQuery()) : List.of();
         ReviewTrack.Result track1 = reviewTrack.run(hits, input);
         int latency = (int) TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
         String hitJson = json(track1.hitMentionIds());
@@ -262,6 +263,18 @@ public class ChatRecommendationService {
         fallbackRunner.submit(id, recommendationId, fallbackInput);
         countResult("rule_based");
         return ChatMessageResponse.pending(id, recommendationId, medicationNotice);
+    }
+
+    /**
+     * V5 relevance gate: 쿼리의 목적 태그가 인덱스 커버리지에 있으면 열린다.
+     * OTHER이면 닫고, coveredTags가 비어 있으면(purpose_tags 미채움) V4 동작 유지(항상 열림)
+     */
+    private boolean isGateOpen(ChatParse parse) {
+        if (parse.purposeTag() == null || ChatParse.PURPOSE_OTHER.equals(parse.purposeTag())) {
+            return false;
+        }
+        java.util.Set<String> covered = vectorIndex.coveredTags();
+        return covered.isEmpty() || covered.contains(parse.purposeTag());
     }
 
     // 검색 문장 임베딩 → τ 이상 언급. 임베딩이 실패하면 트랙 1 결과 없음으로 보고 트랙 2로 (안전 판단은 그대로)

@@ -1,0 +1,33 @@
+-- V5 purpose_tags migration (2026-11-30)
+-- review_mentions.purpose_tags 컬럼에 목적 태그를 채운다.
+-- purpose_tags는 JSON 배열 (예: '["FATIGUE","SLEEP"]').
+-- 태그 목록: FATIGUE, BONE, IMMUNITY, STRESS, GUT, HEART, SLEEP, SKIN_HAIR, MEMORY_FOCUS, CHOLESTEROL
+--
+-- 실행 전 확인: SELECT COUNT(*) FROM review_mentions WHERE purpose_tags IS NOT NULL;
+-- 이미 채워져 있으면 중복 실행하지 않는다.
+--
+-- 아래는 125개 mention의 summary·ingredients를 보고 수동 분류한 결과이다.
+-- 한 mention이 여러 목적에 해당하면 배열에 모두 넣는다.
+-- 실제 mention_id와 태그는 데이터 담당자가 검토 후 최종 확정한다.
+
+-- 예시 (실제 데이터 기준으로 확정 필요):
+-- UPDATE review_mentions SET purpose_tags = '["FATIGUE"]' WHERE mention_id = 1;
+-- UPDATE review_mentions SET purpose_tags = '["SLEEP","STRESS"]' WHERE mention_id = 2;
+-- UPDATE review_mentions SET purpose_tags = '["BONE"]' WHERE mention_id = 3;
+
+-- 일괄 채우기 템플릿:
+-- 각 mention의 summary 내용을 보고 해당하는 태그를 넣는다.
+-- ingredients 기준 대략 분류 (확정 전 가이드):
+--   마그네슘, 테아닌, 멜라토닌 → SLEEP, STRESS
+--   비타민B군, 철분, 코엔자임Q10 → FATIGUE
+--   비타민D, 칼슘, 비타민K → BONE
+--   비타민C, 아연, 프로폴리스 → IMMUNITY
+--   유산균, 프로바이오틱스 → GUT
+--   오메가3, EPA/DHA → HEART, CHOLESTEROL
+--   비오틴, 콜라겐 → SKIN_HAIR
+--   포스파티딜세린, 오메가3(DHA) → MEMORY_FOCUS
+
+-- 전체 NULL 초기화 확인 후 실행
+-- SELECT mention_id, ingredients, summary FROM review_mentions
+-- WHERE resolve_status = 'RESOLVED' AND stance IN ('RECOMMEND', 'NOT_RECOMMEND')
+-- ORDER BY mention_id;

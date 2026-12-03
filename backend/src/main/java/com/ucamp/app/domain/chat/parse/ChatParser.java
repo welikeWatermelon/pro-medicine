@@ -45,6 +45,20 @@ public class ChatParser {
     private static final Map<String, String> CONDITION_LABELS = Map.of("HYPERTENSION", "고혈압", "DIABETES", "당뇨",
             "THYROID", "갑상선 질환", "KIDNEY", "신장 질환");
 
+    /** 목적 태그 한글 설명 (인덱스 커버리지와 무관하게 LLM이 분류할 수 있는 전체 태그) */
+    static final Map<String, String> PURPOSE_TAG_LABELS = java.util.Map.ofEntries(
+            java.util.Map.entry("FATIGUE", "피로, 무기력, 에너지 부족"),
+            java.util.Map.entry("BONE", "뼈, 골밀도, 관절"),
+            java.util.Map.entry("IMMUNITY", "면역, 감기, 환절기"),
+            java.util.Map.entry("STRESS", "스트레스, 긴장, 불안"),
+            java.util.Map.entry("GUT", "장, 소화, 변비, 복부"),
+            java.util.Map.entry("HEART", "심장, 혈관, 콜레스테롤 (오메가3 맥락)"),
+            java.util.Map.entry("SLEEP", "수면, 불면, 잠"),
+            java.util.Map.entry("SKIN_HAIR", "피부, 모발 (비오틴·콜라겐 맥락)"),
+            java.util.Map.entry("MEMORY_FOCUS", "기억력, 집중, 뇌"),
+            java.util.Map.entry("CHOLESTEROL", "콜레스테롤 수치")
+    );
+
     private final LlmClient llmClient;
     private final LlmProperties llmProperties;
     private final LlmGuardProperties guardProperties;
@@ -73,9 +87,11 @@ public class ChatParser {
         List<DrugCatalog.Entry> drugs = drugCatalog.all();
         Map<String, List<String>> classes = drugCatalog.classes(drugs);
         List<String> conditionCodes = ConditionCodeResolver.DISEASES.stream().sorted().toList();
-        LlmOutputSchema schema = ChatParseOutputSchema.schema(classes.keySet(), conditionCodes);
+        List<String> purposeTags = PURPOSE_TAG_LABELS.keySet().stream().sorted().toList();
+        LlmOutputSchema schema = ChatParseOutputSchema.schema(classes.keySet(), conditionCodes, purposeTags);
         String system = promptTemplates.render("chat/system.txt", Map.of(
-                "drugs", drugList(classes), "conditions", conditionList(conditionCodes)));
+                "drugs", drugList(classes), "conditions", conditionList(conditionCodes),
+                "purposeTags", purposeTagList(purposeTags)));
         String user = clarifiedQuestion == null
                 ? promptTemplates.render("chat/user.txt", Map.of("text", text))
                 : promptTemplates.render("chat/clarified.txt",
@@ -87,7 +103,7 @@ public class ChatParser {
         LlmResponse first = call(system, user, schema, TAG_CHAT_PARSE, userId);
         addLogId(logIds, first.callLogId());
         ChatParseValidator.Result result = ChatParseValidator.validate(first.output(), classes.keySet(), conditionCodes,
-                banned);
+                purposeTags, banned);
         JsonNode raw = first.output();
         ChatParse validated = result.parse();
         if (!result.ok()) {
@@ -96,7 +112,7 @@ public class ChatParser {
                     Map.of("errors", PromptTemplates.bulletList(result.errors())));
             LlmResponse repair = call(system, repairUser, schema, TAG_CHAT_PARSE_REPAIR, userId);
             addLogId(logIds, repair.callLogId());
-            result = ChatParseValidator.validate(repair.output(), classes.keySet(), conditionCodes, banned);
+            result = ChatParseValidator.validate(repair.output(), classes.keySet(), conditionCodes, purposeTags, banned);
             raw = repair.output();
             validated = result.parse();
             if (result.onlyBannedTerms()) {
@@ -116,7 +132,7 @@ public class ChatParser {
 
     private static ChatParse withSearchQuery(ChatParse p, String query) {
         return new ChatParse(p.redFlag(), p.offTopic(), p.needsClarification(), p.clarification(), query,
-                p.medications(), p.conditions());
+                p.medications(), p.conditions(), p.purposeTag());
     }
 
     /** 서버 키워드 응급·위기 + 되묻기 질문 검증. 되묻기 답 이후에는 되묻기를 무시한다 (D5) */
@@ -130,7 +146,7 @@ public class ChatParser {
         }
         if (clarifiedAlready) {
             return new ChatParse(out.redFlag(), out.offTopic(), false, null, out.searchQuery(), out.medications(),
-                    out.conditions());
+                    out.conditions(), out.purposeTag());
         }
         if (out.needsClarification()) {
             out = out.withClarification(ClarificationGuard.check(out.clarification()));
@@ -178,6 +194,11 @@ public class ChatParser {
 
     static String conditionList(List<String> codes) {
         return codes.stream().map(c -> "- " + c + ": " + CONDITION_LABELS.getOrDefault(c, c))
+                .collect(Collectors.joining("\n"));
+    }
+
+    static String purposeTagList(List<String> tags) {
+        return tags.stream().map(t -> "- " + t + ": " + PURPOSE_TAG_LABELS.getOrDefault(t, t))
                 .collect(Collectors.joining("\n"));
     }
 

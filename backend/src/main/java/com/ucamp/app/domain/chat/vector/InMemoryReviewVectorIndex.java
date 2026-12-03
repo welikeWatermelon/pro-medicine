@@ -17,8 +17,10 @@ import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -35,7 +37,7 @@ public class InMemoryReviewVectorIndex implements ReviewVectorIndex {
 
     private static final String MENTIONS_SQL = """
             SELECT mention_id, channel_id, video_id, catalog_product_id, ingredients, stance, is_sponsored,
-                   published_at, embedding, embedding_model
+                   published_at, embedding, embedding_model, purpose_tags
             FROM review_mentions
             WHERE resolve_status = 'RESOLVED' AND stance IN ('RECOMMEND', 'NOT_RECOMMEND') AND embedding IS NOT NULL
             ORDER BY mention_id
@@ -47,11 +49,11 @@ public class InMemoryReviewVectorIndex implements ReviewVectorIndex {
     private final ChatProperties properties;
     private final AtomicReference<Snapshot> current = new AtomicReference<>(Snapshot.EMPTY);
 
-    record Entry(Mention mention, float[] vector) {
+    record Entry(Mention mention, float[] vector, List<String> purposeTags) {
     }
 
-    record Snapshot(List<Entry> entries, LocalDateTime dataVersion, boolean loaded) {
-        static final Snapshot EMPTY = new Snapshot(List.of(), null, false);
+    record Snapshot(List<Entry> entries, LocalDateTime dataVersion, Set<String> coveredTags, boolean loaded) {
+        static final Snapshot EMPTY = new Snapshot(List.of(), null, Set.of(), false);
     }
 
     public InMemoryReviewVectorIndex(JdbcTemplate jdbcTemplate, ObjectMapper objectMapper, ChatProperties properties) {
@@ -80,8 +82,10 @@ public class InMemoryReviewVectorIndex implements ReviewVectorIndex {
         try {
             LocalDateTime version = readVersion();
             List<Entry> entries = readEntries();
-            current.set(new Snapshot(List.copyOf(entries), version, true));
-            log.info("Review vector index loaded: {} mentions, dataVersion = {}", entries.size(), version);
+            Set<String> tags = collectCoveredTags(entries);
+            current.set(new Snapshot(List.copyOf(entries), version, tags, true));
+            log.info("Review vector index loaded: {} mentions, coveredTags = {}, dataVersion = {}",
+                    entries.size(), tags.size(), version);
         } catch (RuntimeException e) {
             // review_mentions가 아직 없는 DB(AI_SETUP 실행 전) 등. 인덱스는 비어 있고 대화창은 트랙 2로 간다
             log.warn("Review vector index load failed, keep previous ({} mentions): {}", current.get().entries().size(),
@@ -120,6 +124,11 @@ public class InMemoryReviewVectorIndex implements ReviewVectorIndex {
         return current.get().dataVersion();
     }
 
+    @Override
+    public Set<String> coveredTags() {
+        return current.get().coveredTags();
+    }
+
     private LocalDateTime readVersion() {
         Timestamp ts = jdbcTemplate.queryForObject(VERSION_SQL, Timestamp.class);
         return ts == null ? null : ts.toLocalDateTime();
@@ -146,15 +155,43 @@ public class InMemoryReviewVectorIndex implements ReviewVectorIndex {
             Date published = rs.getDate("published_at");
             long productId = rs.getLong("catalog_product_id");
             Long product = rs.wasNull() ? null : productId;
+            List<String> tags = parseTags(rs.getString("purpose_tags"));
             out.add(new Entry(new Mention(id, rs.getString("channel_id"), rs.getString("video_id"), product,
                     ingredients(rs.getString("ingredients")), rs.getString("stance"), rs.getBoolean("is_sponsored"),
-                    published == null ? null : published.toLocalDate()), vector));
+                    published == null ? null : published.toLocalDate()), vector, tags));
         });
         if (skipped[0] + skipped[1] > 0) {
             log.warn("Review vector index skipped {} rows (model mismatch {}, bad length {})",
                     skipped[0] + skipped[1], skipped[0], skipped[1]);
         }
         return out;
+    }
+
+    /** purpose_tags JSON 배열 파싱 (NULL이면 빈 리스트) */
+    private List<String> parseTags(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<String> out = new ArrayList<>();
+            for (JsonNode node : objectMapper.readTree(json)) {
+                if (node.isString() && !node.asString().isBlank()) {
+                    out.add(node.asString());
+                }
+            }
+            return List.copyOf(out);
+        } catch (RuntimeException e) {
+            return List.of();
+        }
+    }
+
+    /** 모든 mention의 purpose_tags 합집합 */
+    private static Set<String> collectCoveredTags(List<Entry> entries) {
+        Set<String> tags = new LinkedHashSet<>();
+        for (Entry e : entries) {
+            tags.addAll(e.purposeTags());
+        }
+        return Set.copyOf(tags);
     }
 
     private List<String> ingredients(String json) {
