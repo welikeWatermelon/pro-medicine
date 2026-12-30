@@ -3,6 +3,12 @@ package com.ucamp.app.domain.health.entity;
 import java.util.Arrays;
 import java.util.Optional;
 
+// [학습] ========== 학습 10/49 · 2부 데이터 모양 (단계 사이를 오가는 객체) ==========
+// [학습] [역할] 이 서비스가 다루는 성분의 전체 목록(24개). 여기에 없는 성분은 추천할 수 없다.
+// [학습] [왜 중요한가] 한 enum이 세 곳에서 쓰여서 서로 어긋나지 않는다.
+// [학습]   1) 프롬프트의 성분 목록  2) LLM 출력 스키마의 enum  3) 서버 검증의 "허용된 코드인가"
+// [학습] 예: VITAMIN_C("비타민 C", "mg") → 코드 이름 VITAMIN_C, 화면 이름 "비타민 C", 기준 단위 "mg"
+// [학습] [다음] 학습 11 RecommendationInputAssembler
 // 성분 코드. backend/docs/supplement-recommendation/reference/domain-rules.md 1번 표 그대로
 public enum IngredientCode {
     VITAMIN_C("비타민 C", "mg"),
@@ -31,7 +37,9 @@ public enum IngredientCode {
     LUTEIN("루테인", "mg"),
     VITAMIN_B6("비타민 B6", "mg");
 
+    // [학습] 한글 이름.
     private final String nameKo;
+    // [학습] 기준 단위. "-"는 단위가 없다는 뜻이다.
     private final String unit;
 
     IngredientCode(String nameKo, String unit) {
@@ -47,6 +55,7 @@ public enum IngredientCode {
         return unit;
     }
 
+    // [학습] 글자 → enum. 없는 코드면 빈 Optional. LLM이 만들어 낸 가짜 성분을 잡아낼 때 쓴다.
     public static Optional<IngredientCode> find(String code) {
         if (code == null) {
             return Optional.empty();
